@@ -80,6 +80,7 @@
 #include <stdint.h>
 #include <string.h>
 #include <ctype.h>
+#include <time.h>
 
 #include <sys/types.h>
 #include <sys/stat.h>
@@ -301,7 +302,12 @@ get_loadexecaddress(char *unixpath, int *loadaddr, int *execaddr)
 	}
 	/* 0x336e996a00 is number of centiseconds between Unix and RISC OS
 	   start.  */
-	rotime = 100ULL * buf.st_mtime + 0x336e996a00ULL;
+	{
+		/* SOURCE_DATE_EPOCH (seconds) pins the stamp for reproducible builds */
+		const char *sde = getenv("SOURCE_DATE_EPOCH");
+		time_t t = sde ? (time_t)strtoull(sde, NULL, 10) : buf.st_mtime;
+		rotime = 100ULL * t + 0x336e996a00ULL;
+	}
 
 	if (len > 4 && unixpath[len - 4] == ','
 	    && isxdigit(unixpath[len - 1])
