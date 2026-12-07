@@ -80,6 +80,7 @@
 #include <stdint.h>
 #include <string.h>
 #include <ctype.h>
+#include <time.h>
 
 #include <sys/types.h>
 #include <sys/stat.h>
@@ -115,6 +116,7 @@ typedef struct _resfs_entry {
 	struct _resfs_entry	*next;
 } resfs_entry;
 
+static u_int32_t opt_attrib = 19;	/* ResourceFS attributes word, see -A */
 static resfs_entry *list_head = NULL;
 static resfs_entry *list_tail = NULL;
 
@@ -136,6 +138,36 @@ wword(FILE *fh, int *wcount, u_int32_t x)
 		*wcount = 0;
 	}
 
+}
+
+/* readdir() order is filesystem dependent: sort by ResourceFS name so the
+ * output is reproducible. */
+static int
+cmp_entry(const void *x, const void *y)
+{
+	return strcmp((*(resfs_entry * const *)x)->filename,
+		      (*(resfs_entry * const *)y)->filename);
+}
+
+static void
+sort_entries(void)
+{
+	resfs_entry *a, **v;
+	size_t n = 0, i;
+
+	for (a = list_head; a != NULL; a = a->next)
+		n++;
+	if (n < 2 || (v = malloc(n * sizeof *v)) == NULL)
+		return;
+	for (i = 0, a = list_head; a != NULL; a = a->next)
+		v[i++] = a;
+	qsort(v, n, sizeof *v, cmp_entry);
+	for (i = 0; i + 1 < n; i++)
+		v[i]->next = v[i + 1];
+	v[n - 1]->next = NULL;
+	list_head = v[0];
+	list_tail = v[n - 1];
+	free(v);
 }
 
 static int
@@ -174,7 +206,7 @@ dump_data(FILE *fh, bool verbose)
 		WWORD(n->loadaddr);
 		WWORD(n->execaddr);
 		WWORD(n->filesize);
-		WWORD(19);			/* write attributes */
+		WWORD(opt_attrib);		/* write attributes */
 
 		for (t = 0; t < filename_len + 1; t += 4)
 			WWORD(*(u_int32_t *)(n->filename + t));
@@ -271,7 +303,12 @@ get_loadexecaddress(char *unixpath, int *loadaddr, int *execaddr)
 	}
 	/* 0x336e996a00 is number of centiseconds between Unix and RISC OS
 	   start.  */
-	rotime = 100ULL * buf.st_mtime + 0x336e996a00ULL;
+	{
+		/* SOURCE_DATE_EPOCH (seconds) pins the stamp for reproducible builds */
+		const char *sde = getenv("SOURCE_DATE_EPOCH");
+		time_t t = sde ? (time_t)strtoull(sde, NULL, 10) : buf.st_mtime;
+		rotime = 100ULL * t + 0x336e996a00ULL;
+	}
 
 	if (len > 4 && unixpath[len - 4] == ','
 	    && isxdigit(unixpath[len - 1])
@@ -401,6 +438,7 @@ generate(FILE *fh, bool verbose,
 
 	/* output list */
 
+	sort_entries();
 	fputs("static const unsigned char payload[] =\n{\n", fh);
 	if (dump_data(fh, verbose) != EXIT_SUCCESS)
 		return EXIT_FAILURE;
@@ -530,13 +568,14 @@ usage(const char *progname)
 	     " -r    Register function name. mkresfs_register default.\n"
 	     " -d    Deregister function name. mkresfs_deregister default.\n"
 	     " -s    Reregister function name. mkresfs_reregister default.\n"
+	     " -A    ResourceFS attributes word given to every file (default 19).\n"
 	     " <dir> Directory to create ResourceFS data from.");
 }
 
 int
 main(int argc, char *argv[])
 {
-	const char *s_opts = "hvzr:d:s:o:p:";
+	const char *s_opts = "hvzr:d:s:o:p:A:";
 	int o;
 	FILE *fh = stdout;
 	int rtrn;
@@ -577,6 +616,9 @@ main(int argc, char *argv[])
 			break;
 		case 'p':
 			opt_prototypes = optarg;
+			break;
+		case 'A':
+			opt_attrib = strtoul(optarg, NULL, 0);
 			break;
 		default:
 			exit(EXIT_FAILURE);
