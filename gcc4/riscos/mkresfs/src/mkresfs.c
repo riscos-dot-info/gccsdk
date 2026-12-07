@@ -138,6 +138,36 @@ wword(FILE *fh, int *wcount, u_int32_t x)
 
 }
 
+/* readdir() order is filesystem dependent: sort by ResourceFS name so the
+ * output is reproducible. */
+static int
+cmp_entry(const void *x, const void *y)
+{
+	return strcmp((*(resfs_entry * const *)x)->filename,
+		      (*(resfs_entry * const *)y)->filename);
+}
+
+static void
+sort_entries(void)
+{
+	resfs_entry *a, **v;
+	size_t n = 0, i;
+
+	for (a = list_head; a != NULL; a = a->next)
+		n++;
+	if (n < 2 || (v = malloc(n * sizeof *v)) == NULL)
+		return;
+	for (i = 0, a = list_head; a != NULL; a = a->next)
+		v[i++] = a;
+	qsort(v, n, sizeof *v, cmp_entry);
+	for (i = 0; i + 1 < n; i++)
+		v[i]->next = v[i + 1];
+	v[n - 1]->next = NULL;
+	list_head = v[0];
+	list_tail = v[n - 1];
+	free(v);
+}
+
 static int
 dump_data(FILE *fh, bool verbose)
 {
@@ -401,6 +431,7 @@ generate(FILE *fh, bool verbose,
 
 	/* output list */
 
+	sort_entries();
 	fputs("static const unsigned char payload[] =\n{\n", fh);
 	if (dump_data(fh, verbose) != EXIT_SUCCESS)
 		return EXIT_FAILURE;
