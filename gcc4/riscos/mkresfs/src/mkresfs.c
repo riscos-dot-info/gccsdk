@@ -116,6 +116,7 @@ typedef struct _resfs_entry {
 	struct _resfs_entry	*next;
 } resfs_entry;
 
+static u_int32_t opt_attrib = 19;	/* ResourceFS attributes word, see -A */
 static resfs_entry *list_head = NULL;
 static resfs_entry *list_tail = NULL;
 
@@ -205,7 +206,7 @@ dump_data(FILE *fh, bool verbose)
 		WWORD(n->loadaddr);
 		WWORD(n->execaddr);
 		WWORD(n->filesize);
-		WWORD(19);			/* write attributes */
+		WWORD(opt_attrib);		/* write attributes */
 
 		for (t = 0; t < filename_len + 1; t += 4)
 			WWORD(*(u_int32_t *)(n->filename + t));
@@ -567,13 +568,14 @@ usage(const char *progname)
 	     " -r    Register function name. mkresfs_register default.\n"
 	     " -d    Deregister function name. mkresfs_deregister default.\n"
 	     " -s    Reregister function name. mkresfs_reregister default.\n"
+	     " -A    ResourceFS attributes word given to every file (default 19).\n"
 	     " <dir> Directory to create ResourceFS data from.");
 }
 
 int
 main(int argc, char *argv[])
 {
-	const char *s_opts = "hvzr:d:s:o:p:";
+	const char *s_opts = "hvzr:d:s:o:p:A:";
 	int o;
 	FILE *fh = stdout;
 	int rtrn;
@@ -614,6 +616,9 @@ main(int argc, char *argv[])
 			break;
 		case 'p':
 			opt_prototypes = optarg;
+			break;
+		case 'A':
+			opt_attrib = strtoul(optarg, NULL, 0);
 			break;
 		default:
 			exit(EXIT_FAILURE);
