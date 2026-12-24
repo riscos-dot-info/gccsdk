@@ -47,6 +47,7 @@ MPC_VERSION=1.1.0
 GCC_USE_PPL_CLOOG=yes
 PPL_VERSION=1.2
 CLOOG_VERSION=0.15.11
+CONFIG_REVISION=428664896cf9e92d264976a960c76660938dffce
 GCC_USE_LTO=yes
 
 # If $(AUTOCONF_AUTOMAKE_LIBTOOL_FOR_BINUTILS_VERSIONS) equals
@@ -221,6 +222,7 @@ cross-gdb-done: cross-gdb-built
 clean: $(GCCSDK_INTERNAL_GETENV)
 clean-done:
 	-rm -rf $(BUILDDIR) $(BUILDSTEPSDIR) $(SRCDIR) $(GCCSDK_CROSS_PREFIX) $(GCCSDK_RISCOS_PREFIX)
+	-cd $(SRCORIGDIR)/config && git reset --hard HEAD
 	-svn revert -R $(SRCORIGDIR)/gcc-trunk
 	-svn status $(SRCORIGDIR)/gcc-trunk | grep -E "^?" | cut -b 9- | xargs rm -rf
 	for i in . riscos/asasm riscos/asasm/decaof/ riscos/asasm/elftoolchain/ ; do svn status --no-ignore $$i | grep "^I       " | cut -b 9- | grep -v -E "^(gccsdk-params|srcdir\.orig|release-area)$$" | xargs rm -rf ; done
@@ -469,6 +471,15 @@ ronative-riscostools-built: ronative-gcc-built
 
 # -- Source unpacking.
 
+# Unpack & copy config.guess and config.sub source:
+src-config-copied: $(SRCORIGDIR)/config/config.guess $(SRCORIGDIR)/config/config.sub
+	-mkdir -p $(SRCDIR)
+	-rm -rf $(SRCDIR)/config
+	-cd $(SRCORIGDIR)/config && git reset --hard HEAD
+	ln -s $(SRCORIGDIR)/config $(SRCDIR)/config
+	cd $(SRCDIR)/config && PATH="$(PREFIX_BUILDTOOL_BINUTILS)/bin:$(PATH)" && $(SCRIPTSDIR)/do-patch-and-copy $(RECIPEDIR)
+	touch $(BUILDSTEPSDIR)/$@
+
 # Unpack & copy autoconf-for-binutils source:
 src-autoconf-for-binutils-copied: $(SRCORIGDIR)/autoconf-$(AUTOCONF_FOR_BINUTILS_VERSION).tar.bz2
 	-rm -rf $(SRCORIGDIR)/autoconf-$(AUTOCONF_FOR_BINUTILS_VERSION) $(SRCDIR)/autoconf-for-binutils
@@ -488,6 +499,7 @@ src-autoconf-for-gcc-copied: $(SRCORIGDIR)/autoconf-$(AUTOCONF_FOR_GCC_VERSION).
 endif
 
 # Unpack & copy automake-for-binutils source:
+src-automake-for-binutils-copied: src-config-copied
 src-automake-for-binutils-copied: $(SRCORIGDIR)/automake-$(AUTOMAKE_FOR_BINUTILS_VERSION).tar.bz2
 	-rm -rf $(SRCORIGDIR)/automake-$(AUTOMAKE_FOR_BINUTILS_VERSION) $(SRCDIR)/automake-for-binutils
 	cd $(SRCORIGDIR) && tar xf $<
@@ -498,6 +510,7 @@ src-automake-for-binutils-copied: $(SRCORIGDIR)/automake-$(AUTOMAKE_FOR_BINUTILS
 
 ifneq ($(AUTOCONF_AUTOMAKE_LIBTOOL_FOR_BINUTILS_VERSIONS),$(AUTOCONF_AUTOMAKE_LIBTOOL_FOR_GCC_VERSIONS))
 # Unpack & copy automake-for-gcc source:
+src-automake-for-gcc-copied: src-config-copied
 src-automake-for-gcc-copied: $(SRCORIGDIR)/automake-$(AUTOMAKE_FOR_GCC_VERSION).tar.bz2
 	-rm -rf $(SRCORIGDIR)/automake-$(AUTOMAKE_FOR_GCC_VERSION) $(SRCDIR)/automake-for-gcc
 	cd $(SRCORIGDIR) && tar xf $<
@@ -508,27 +521,32 @@ src-automake-for-gcc-copied: $(SRCORIGDIR)/automake-$(AUTOMAKE_FOR_GCC_VERSION).
 endif
 
 # Unpack & copy libtool-for-binutils source:
+src-libtool-for-binutils-copied: src-config-copied
 src-libtool-for-binutils-copied: $(SRCORIGDIR)/libtool-$(LIBTOOL_FOR_BINUTILS_VERSION).tar.gz
 	-rm -rf $(SRCORIGDIR)/libtool-$(LIBTOOL_FOR_BINUTILS_VERSION) $(SRCDIR)/libtool-for-binutils
 	cd $(SRCORIGDIR) && tar xf $<
 	-mkdir -p $(SRCDIR)/libtool-for-binutils
 	cp -T -p -r $(SRCORIGDIR)/libtool-$(LIBTOOL_FOR_BINUTILS_VERSION) $(SRCDIR)/libtool-for-binutils
+	cd $(SRCDIR)/libtool-for-binutils && PATH="$(PREFIX_BUILDTOOL_BINUTILS)/bin:$(PATH)" && $(SCRIPTSDIR)/do-patch-and-copy $(RECIPEDIR)
 	touch $(BUILDSTEPSDIR)/$@
 
 ifneq ($(AUTOCONF_AUTOMAKE_LIBTOOL_FOR_BINUTILS_VERSIONS),$(AUTOCONF_AUTOMAKE_LIBTOOL_FOR_GCC_VERSIONS))
 # Unpack & copy libtool-for-gcc source:
+src-libtool-for-gcc-copied: src-config-copied
 src-libtool-for-gcc-copied: $(SRCORIGDIR)/libtool-$(LIBTOOL_FOR_GCC_VERSION).tar.gz
 	-rm -rf $(SRCORIGDIR)/libtool-$(LIBTOOL_FOR_GCC_VERSION) $(SRCDIR)/libtool-for-gcc
 	cd $(SRCORIGDIR) && tar xf $<
 	-mkdir -p $(SRCDIR)/libtool-for-gcc
 	cp -T -p -r $(SRCORIGDIR)/libtool-$(LIBTOOL_FOR_GCC_VERSION) $(SRCDIR)/libtool-for-gcc
+	cd $(SRCDIR)/libtool-for-gcc && PATH="$(PREFIX_BUILDTOOL_BINUTILS)/bin:$(PATH)" && $(SCRIPTSDIR)/do-patch-and-copy $(RECIPEDIR)
 	touch $(BUILDSTEPSDIR)/$@
 endif
 
 # Unpack & copy (and optionally patch) binutils source:
 # As we're patching and (re)configuring, we need built & installed versions of
 # autoconf, automake and libtool.
-src-binutils-copied: $(SRCORIGDIR)/binutils-$(BINUTILS_VERSION).tar.bz2 buildtool-autoconf-for-binutils-built buildtool-automake-for-binutils-built buildtool-libtool-for-binutils-built
+src-binutils-copied: src-config-copied buildtool-autoconf-for-binutils-built buildtool-automake-for-binutils-built buildtool-libtool-for-binutils-built
+src-binutils-copied: $(SRCORIGDIR)/binutils-$(BINUTILS_VERSION).tar.bz2
 	-rm -rf $(SRCORIGDIR)/binutils-$(BINUTILS_VERSION) $(SRCDIR)/binutils
 	cd $(SRCORIGDIR) && tar xf $<
 	-mkdir -p $(SRCDIR)/binutils
@@ -541,7 +559,7 @@ endif
 # Unpack & copy or checkout the gcc source:
 # As we're patching and (re)configuring, we need built & installed versions of
 # autoconf, automake and libtool.
-src-gcc-copied: buildtool-autoconf-for-gcc-built buildtool-automake-for-gcc-built buildtool-libtool-for-gcc-built
+src-gcc-copied: src-config-copied buildtool-autoconf-for-gcc-built buildtool-automake-for-gcc-built buildtool-libtool-for-gcc-built
 ifeq "$(GCC_USE_SCM)" "yes"
 src-gcc-copied: $(SRCORIGDIR)/gcc-trunk/LAST_UPDATED
 	-rm -rf $(SRCDIR)/gcc
@@ -564,6 +582,7 @@ endif
 	touch $(BUILDSTEPSDIR)/$@
 
 # Unpack & copy gmp source:
+src-gmp-copied: src-config-copied
 src-gmp-copied: $(SRCORIGDIR)/gmp-$(GMP_VERSION).tar.bz2
 	-rm -rf $(SRCORIGDIR)/gmp-$(GMP_VERSION) $(SRCDIR)/gmp
 	cd $(SRCORIGDIR) && tar xf $<
@@ -575,22 +594,27 @@ endif
 	touch $(BUILDSTEPSDIR)/$@
 
 # Unpack & copy mpc source:
+src-mpc-copied: src-config-copied
 src-mpc-copied: $(SRCORIGDIR)/mpc-$(MPC_VERSION).tar.gz
 	-rm -rf $(SRCORIGDIR)/mpc-$(MPC_VERSION) $(SRCDIR)/mpc
 	cd $(SRCORIGDIR) && tar xf $<
 	-mkdir -p $(SRCDIR)/mpc
 	cp -T -p -r $(SRCORIGDIR)/mpc-$(MPC_VERSION) $(SRCDIR)/mpc
+	cd $(SRCDIR)/mpc && PATH="$(PREFIX_BUILDTOOL_GCC)/bin:$(PATH)" && $(SCRIPTSDIR)/do-patch-and-copy $(RECIPEDIR)
 	touch $(BUILDSTEPSDIR)/$@
 
 # Unpack & copy mpfr source:
+src-mpfr-copied: src-config-copied
 src-mpfr-copied: $(SRCORIGDIR)/mpfr-$(MPFR_VERSION).tar.bz2
 	-rm -rf $(SRCORIGDIR)/mpfr-$(MPFR_VERSION) $(SRCDIR)/mpfr
 	cd $(SRCORIGDIR) && tar xf $<
 	-mkdir -p $(SRCDIR)/mpfr
 	cp -T -p -r $(SRCORIGDIR)/mpfr-$(MPFR_VERSION) $(SRCDIR)/mpfr
+	cd $(SRCDIR)/mpfr && PATH="$(PREFIX_BUILDTOOL_GCC)/bin:$(PATH)" && $(SCRIPTSDIR)/do-patch-and-copy $(RECIPEDIR)
 	touch $(BUILDSTEPSDIR)/$@
 
 # Unpack & copy ppl source:
+src-ppl-copied: src-config-copied
 src-ppl-copied: $(SRCORIGDIR)/ppl-$(PPL_VERSION).tar.gz
 	-rm -rf $(SRCORIGDIR)/ppl-$(PPL_VERSION) $(SRCDIR)/ppl
 	cd $(SRCORIGDIR) && tar xf $<
@@ -600,6 +624,7 @@ src-ppl-copied: $(SRCORIGDIR)/ppl-$(PPL_VERSION).tar.gz
 	touch $(BUILDSTEPSDIR)/$@
 
 # Unpack & copy cloog source:
+src-cloog-copied: src-config-copied
 src-cloog-copied: $(SRCORIGDIR)/cloog-ppl-$(CLOOG_VERSION).tar.gz
 	-rm -rf $(SRCORIGDIR)/cloog-ppl-$(CLOOG_VERSION) $(SRCDIR)/cloog
 	cd $(SRCORIGDIR) && tar xf $<
@@ -636,6 +661,12 @@ src-gdb-copied: $(SRCORIGDIR)/gdb-$(GDB_VERSION).tar.bz2
 	touch $(BUILDSTEPSDIR)/$@
 
 # -- Source downloading.
+
+# Checkout config.guess and config.sub source:
+$(SRCORIGDIR)/config/config.guess $(SRCORIGDIR)/config/config.sub:
+	-mkdir -p $(SRCORIGDIR)
+	cd $(SRCORIGDIR) && git clone --depth 1 --no-single-branch https://git.savannah.gnu.org/git/config.git
+	cd $(SRCORIGDIR)/config && git checkout $(CONFIG_REVISION)
 
 # Download autoconf source to be used to build binutils:
 $(SRCORIGDIR)/autoconf-$(AUTOCONF_FOR_BINUTILS_VERSION).tar.bz2:

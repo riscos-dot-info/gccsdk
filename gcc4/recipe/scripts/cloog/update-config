@@ -1,0 +1,4 @@
+#!/bin/bash -e
+
+( cp -f ../config/config.guess autoconf/config.guess )
+( cp -f ../config/config.sub autoconf/config.sub )

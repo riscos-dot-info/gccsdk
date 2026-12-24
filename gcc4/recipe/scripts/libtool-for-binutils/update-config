@@ -1,0 +1,4 @@
+#!/bin/bash -e
+
+( cp -f ../config/config.guess libltdl/config/config.guess )
+( cp -f ../config/config.sub libltdl/config/config.sub )
